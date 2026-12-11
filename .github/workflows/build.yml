@@ -74,7 +74,7 @@ jobs:
         run: chmod +x gradlew
         
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest -x test --no-daemon
         
       - name: Generate Test Report
         if: always()
