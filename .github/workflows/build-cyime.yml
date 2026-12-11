@@ -1,0 +1,43 @@
+name: Build CyIME Offline Slim
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install NDK 29.0.14206865
+        run: sdkmanager "ndk;29.0.14206865"
+
+      - name: Slim Rime schema_list
+        run: |
+          # 找到包含 schema_list 的 yaml，只保留 rime_ice 和 t9
+          FILES=$(grep -rl "schema_list:" --include="*.yaml" . || true)
+          echo "Found: $FILES"
+          for f in $FILES; do
+            # 注释掉除 rime_ice / t9 外的 schema 条目（简单保守处理）
+            sed -i -E '/schema_list:/,/^[^ ]/ {
+              /schema: (rime_ice|t9)/! s/^([[:space:]]*-[[:space:]]*schema:)/# \1/
+            }' "$f"
+          done
+
+      - name: Build offline APK
+        run: ./gradlew assembleOffline --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CyIME-offline-slim-apk
+          path: app/build/outputs/apk/**/*.apk
