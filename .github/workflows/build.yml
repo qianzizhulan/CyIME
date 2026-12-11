@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04  # 降级到 22.04，系统自带的 SDK 环境最稳定，不会报许可证错
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -20,13 +20,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install NDK
+      - name: Setup Android SDK (Native)
         run: |
-          # 强制指定官方 SDK 路径，并接受所有协议
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" || true
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          cd $HOME/android-sdk/cmdline-tools
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q commandlinetools-linux-11076708_latest.zip
+          mv cmdline-tools latest
+          mkdir -p $HOME/android-sdk/licenses
+          echo -e "\n8933bad161af4178b1185d1a37fbf41ea5269c55" > $HOME/android-sdk/licenses/android-sdk-license
+          yes | sdkmanager --install "ndk;29.0.14206865" || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -34,8 +41,22 @@ jobs:
       - name: Build Offline APK
         run: ./gradlew assembleOffline -x test -x testDebugUnitTest --no-daemon
 
-      - name: Upload APK
+      # 👇 用你的专属证书重新签名
+      - name: Sign APK with Custom Keystore
+        uses: r0adkll/sign-android-release@v1
+        id: sign_app
+        with:
+          releaseDirectory: app/build/outputs/apk/offline
+          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
+          alias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+        env:
+          BUILD_TOOLS_VERSION: "34.0.0"
+
+      # 👇 上传带签名的包
+      - name: Upload Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: CyIME-Offline-APK
-          path: app/build/outputs/apk/**/*.apk
+          name: CyIME-Signed-APK
+          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
