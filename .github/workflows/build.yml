@@ -1,4 +1,4 @@
-name: Build CyIME Offline APK
+name: Build CyIME Offline APK with Custom Signature
 
 on:
   push:
@@ -7,7 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    # 使用 22.04 环境，最稳定，不会出幺蛾子
+    runs-on: ubuntu-22.04 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -20,43 +21,57 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (Native)
+      - name: Setup Android SDK and NDK (Fix Licenses)
         run: |
           echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
           echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
           echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+          
           mkdir -p $HOME/android-sdk/cmdline-tools
           cd $HOME/android-sdk/cmdline-tools
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q commandlinetools-linux-11076708_latest.zip
           mv cmdline-tools latest
-          mkdir -p $HOME/android-sdk/licenses
-          echo -e "\n8933bad161af4178b1185d1a37fbf41ea5269c55" > $HOME/android-sdk/licenses/android-sdk-license
-          yes | sdkmanager --install "ndk;29.0.14206865" || true
+          
+          # 强制接受所有协议，并提前安装 NDK
+          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
+          $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --install "ndk;29.0.14206865"
+
+      - name: Restore Keystore File
+        # 从 GitHub Secrets 中提取 Base64 并还原成 jks 文件
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > app/my-release-key.jks
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Offline APK
+      - name: Build Offline APK (Unsigned)
+        # 编译出未签名（或 Debug 签名）的 APK
         run: ./gradlew assembleOffline -x test -x testDebugUnitTest --no-daemon
 
-      # 👇 用你的专属证书重新签名
-      - name: Sign APK with Custom Keystore
-        uses: r0adkll/sign-android-release@v1
-        id: sign_app
-        with:
-          releaseDirectory: app/build/outputs/apk/offline
-          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
-          alias: ${{ secrets.KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-        env:
-          BUILD_TOOLS_VERSION: "34.0.0"
+      - name: Sign the APK with Custom Keystore
+        # 使用 Android SDK 自带的 apksigner 进行重新签名
+        run: |
+          # 寻找生成的 APK 路径
+          APK_PATH=$(find app/build/outputs/apk/offline -name "*.apk" | head -n 1)
+          echo "Found unsigned APK at: $APK_PATH"
+          
+          # 找到最新的 build-tools 目录
+          BUILD_TOOLS=$(ls -d $HOME/android-sdk/build-tools/* | tail -n 1)
+          echo "Using build tools at: $BUILD_TOOLS"
+          
+          # 使用 apksigner 签名，输出到当前目录
+          $BUILD_TOOLS/apksigner sign \
+            --ks app/my-release-key.jks \
+            --ks-pass pass:${{ secrets.KEYSTORE_PASSWORD }} \
+            --ks-key-alias ${{ secrets.KEY_ALIAS }} \
+            --key-pass pass:${{ secrets.KEY_PASSWORD }} \
+            --out CyIME-Signed-APK.apk \
+            $APK_PATH
 
-      # 👇 上传带签名的包
       - name: Upload Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: CyIME-Signed-APK
-          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          name: CyIME-Final-Signed-APK
+          path: CyIME-Signed-APK.apk
