@@ -31,9 +31,9 @@ jobs:
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q commandlinetools-linux-11076708_latest.zip
           mv cmdline-tools latest
-
-      - name: Install NDK
-        run: sdkmanager "ndk;29.0.14206865"
+          # 关键修改：强制接受所有协议，并安装 NDK
+          yes | sdkmanager --licenses || true
+          yes | sdkmanager --install "ndk;29.0.14206865" --licenses || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
