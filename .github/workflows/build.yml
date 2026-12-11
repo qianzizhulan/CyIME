@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04  # 降级到 22.04，系统自带的 SDK 环境最稳定，不会报许可证错
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -20,20 +20,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (Native)
+      - name: Install NDK
         run: |
-          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
-          echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
-          mkdir -p $HOME/android-sdk/cmdline-tools
-          cd $HOME/android-sdk/cmdline-tools
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          unzip -q commandlinetools-linux-11076708_latest.zip
-          mv cmdline-tools latest
-          # 关键修改：强制接受所有协议，并安装 NDK
-          yes | sdkmanager --licenses || true
-          yes | sdkmanager --install "ndk;29.0.14206865" --licenses || true
+          # 强制指定官方 SDK 路径，并接受所有协议
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
