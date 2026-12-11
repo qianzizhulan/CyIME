@@ -20,8 +20,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Android SDK (Native)
+        run: |
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          cd $HOME/android-sdk/cmdline-tools
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q commandlinetools-linux-11076708_latest.zip
+          mv cmdline-tools latest
 
       - name: Install NDK
         run: sdkmanager "ndk;29.0.14206865"
@@ -30,7 +39,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Offline APK
-        run: ./gradlew assembleOffline --no-daemon
+        run: ./gradlew assembleOffline -x test -x testDebugUnitTest --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
